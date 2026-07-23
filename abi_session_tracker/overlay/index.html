@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>ABI Session Tracker</title>
+  <style>
+    html, body {
+      margin: 0;
+      width: 1920px;
+      height: 200px;
+      overflow: hidden;
+      background: transparent;
+      font-family: "Arial Narrow", "Roboto Condensed", "Segoe UI", Arial, sans-serif;
+    }
+
+    #background {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 200px;
+      object-fit: fill;
+      pointer-events: none;
+    }
+
+    .stat {
+      position: absolute;
+      top: 82px;
+      transform: translateX(-50%);
+      min-width: 150px;
+      font-size: 32px;
+      line-height: 1;
+      font-weight: 900;
+      letter-spacing: 1px;
+      text-align: center;
+      text-shadow:
+        0 3px 3px rgba(0,0,0,.98),
+        0 0 9px rgba(0,0,0,.95),
+        0 0 14px currentColor;
+      white-space: nowrap;
+      transition:
+        transform .20s ease,
+        filter .20s ease,
+        color .20s ease,
+        text-shadow .20s ease;
+      z-index: 2;
+    }
+
+    #raids {
+      left: 27.50%;
+      color: #f2f2f2;
+    }
+
+    #reds {
+      left: 42.34%;
+      color: #e14d4d;
+    }
+
+    #kills {
+      left: 58.13%;
+      color: #f2f2f2;
+    }
+
+    #stash {
+      left: 71.77%;
+      color: #8fd2a2;
+    }
+
+    #koen {
+      left: 89.32%;
+      color: #e2c675;
+    }
+
+    .positive {
+      color: #89e6a4 !important;
+    }
+
+    .negative {
+      color: #ff7777 !important;
+    }
+
+    .neutral {
+      color: #e7e7e7 !important;
+    }
+
+    .pulse {
+      transform: translateX(-50%) scale(1.08);
+      filter: brightness(1.4) saturate(1.1);
+      text-shadow:
+        0 3px 3px rgba(0,0,0,.98),
+        0 0 11px currentColor,
+        0 0 18px currentColor;
+    }
+
+    .flash-green {
+      color: #a8ffbd !important;
+      filter: brightness(1.65) drop-shadow(0 0 12px rgba(120,255,155,.95));
+    }
+
+    .flash-red {
+      color: #ff8f8f !important;
+      filter: brightness(1.65) drop-shadow(0 0 12px rgba(255,90,90,.95));
+    }
+  </style>
+</head>
+<body>
+  <img id="background" src="abi_top_bar_compact.png" alt="">
+
+  <div class="stat" id="raids">0 / 0</div>
+  <div class="stat" id="reds">0</div>
+  <div class="stat" id="kills">0</div>
+  <div class="stat" id="stash">0</div>
+  <div class="stat" id="koen">0</div>
+
+  <script>
+    const previous = {
+      raids: null,
+      reds: null,
+      kills: null,
+      stash: null,
+      koen: null
+    };
+
+    function formatKoen(value) {
+      if (value === null || value === undefined) return "—";
+      const sign = value > 0 ? "+" : value < 0 ? "-" : "";
+      return sign + Math.abs(value).toLocaleString("en-US");
+    }
+
+    function formatStash(value) {
+      if (value === null || value === undefined) return "—";
+      const sign = value > 0 ? "+" : value < 0 ? "-" : "";
+      const millions = Math.abs(value) / 1_000_000;
+      return sign + Math.round(millions);
+    }
+
+    function animate(id, oldValue, newValue) {
+      if (oldValue === null || oldValue === newValue) return;
+      const el = document.getElementById(id);
+
+      el.classList.remove("pulse", "flash-green", "flash-red");
+      void el.offsetWidth;
+      el.classList.add("pulse");
+
+      if (typeof oldValue === "number" && typeof newValue === "number") {
+        el.classList.add(newValue >= oldValue ? "flash-green" : "flash-red");
+      }
+
+      setTimeout(() => {
+        el.classList.remove("pulse", "flash-green", "flash-red");
+      }, 500);
+    }
+
+    function setSignedClass(id, value, baseColorClass = "") {
+      const el = document.getElementById(id);
+      el.classList.remove("positive", "negative", "neutral");
+      if (value > 0) el.classList.add("positive");
+      else if (value < 0) el.classList.add("negative");
+      else if (baseColorClass) el.classList.add(baseColorClass);
+    }
+
+    async function refresh() {
+      try {
+        const response = await fetch("/api/session", { cache: "no-store" });
+        const data = await response.json();
+
+        const raidText = `${data.extracted_raids} / ${data.total_raids}`;
+        const raidsCombined = data.extracted_raids * 10000 + data.total_raids;
+
+        animate("raids", previous.raids, raidsCombined);
+        animate("reds", previous.reds, data.reds);
+        animate("kills", previous.kills, data.operator_kills);
+        animate("stash", previous.stash, data.stash_change);
+        animate("koen", previous.koen, data.koen_change);
+
+        document.getElementById("raids").textContent = raidText;
+        document.getElementById("reds").textContent = data.reds;
+        document.getElementById("kills").textContent = data.operator_kills;
+        document.getElementById("stash").textContent = formatStash(data.stash_change);
+        document.getElementById("koen").textContent = formatKoen(data.koen_change);
+
+        setSignedClass("stash", data.stash_change);
+        setSignedClass("koen", data.koen_change);
+
+        previous.raids = raidsCombined;
+        previous.reds = data.reds;
+        previous.kills = data.operator_kills;
+        previous.stash = data.stash_change;
+        previous.koen = data.koen_change;
+      } catch (error) {
+        console.error("Overlay refresh failed:", error);
+      }
+    }
+
+    setInterval(refresh, 750);
+    refresh();
+  </script>
+</body>
+</html>

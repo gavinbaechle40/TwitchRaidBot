@@ -1,0 +1,81 @@
+{
+  "monitor": 1,
+  "tesseract_path": "C:\\Program Files\\Tesseract-OCR\\tesseract.exe",
+  "result_cooldown_seconds": 8,
+  "template_threshold": 0.88,
+  "ocr_samples": 5,
+  "ocr_sample_delay_seconds": 0.12,
+  "regions": {
+    "result_status": null,
+    "operator_kills": null,
+    "koen_value": null,
+    "stash_value": null,
+    "koen_anchor": null,
+    "stash_anchor": null
+  },
+  "templates": {
+    "results_header": "templates/results_header.png",
+    "extracted": "templates/extracted.png",
+    "failed": "templates/failed.png",
+    "koen_anchor": "templates/koen_anchor.png",
+    "stash_anchor": "templates/stash_anchor.png"
+  },
+  "hotkeys": {
+    "add_red": "ctrl+shift+r",
+    "remove_red": "ctrl+shift+e",
+    "undo_last_raid": "ctrl+shift+u"
+  },
+  "money_stable_required_reads": 3,
+  "koen_format": "xxx,xxx",
+  "stash_format": "three_digits",
+  "stash_multiplier": 1000000,
+  "capture_source": {
+    "mode": "obs_websocket",
+    "window_title_contains": "Projector",
+    "fallback_monitor": 1,
+    "fallback_to_projector": false,
+    "frame_cache_ms": 120,
+    "obs_websocket": {
+      "host": "127.0.0.1",
+      "port": 4455,
+      "password": "",
+      "source_name": "ABI OCR Feed",
+      "image_width": 1920,
+      "image_height": 1080,
+      "compression_quality": 80,
+      "timeout_seconds": 3.0
+    }
+  },
+  "result_keywords": {
+    "success": [
+      "SUCCESSFUL EXTRACTION",
+      "EXTRACTION SUCCESSFUL",
+      "SUCCESSFUL EVACUATION",
+      "EXTRACTED",
+      "EVACUATED",
+      "SURVIVED"
+    ],
+    "failure": [
+      "EXTRACTION FAILED",
+      "FAILED",
+      "ELIMINATED",
+      "MIA",
+      "MISSING IN ACTION",
+      "TIME EXPIRED",
+      "KILLED IN ACTION",
+      "DEFEAT"
+    ]
+  },
+  "ocr_keyword_confidence": 0.93,
+  "idle_poll_interval_seconds": 0.85,
+  "active_poll_interval_seconds": 0.12,
+  "recorded_poll_interval_seconds": 0.45,
+  "result_ocr_fallback_interval_seconds": 2.0,
+  "near_match_margin": 0.1,
+  "money_idle_poll_interval_seconds": 2.0,
+  "money_active_poll_interval_seconds": 0.55,
+  "money_layouts": {
+    "koen": [],
+    "stash": []
+  }
+}
