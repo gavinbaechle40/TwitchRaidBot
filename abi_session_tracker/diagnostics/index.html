@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ABI Tracker 2.0 Diagnostics</title>
+<style>
+body{margin:0;background:#0b0d10;color:#e9edf1;font-family:Segoe UI,Arial,sans-serif}.wrap{max-width:1050px;margin:35px auto;padding:0 20px}h1{font-size:28px;margin-bottom:6px}.sub{color:#9ba7b4;margin-bottom:24px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.card{background:#15191f;border:1px solid #29313a;border-radius:10px;padding:16px}.label{font-size:12px;color:#8f9aa7;text-transform:uppercase;letter-spacing:.08em}.value{font-size:20px;font-weight:700;margin-top:8px;word-break:break-word}.ok{color:#65d890}.warn{color:#f4c95d}.bad{color:#ff7777}.small{font-size:14px;font-weight:500}pre{white-space:pre-wrap;background:#101318;border:1px solid #29313a;padding:14px;border-radius:8px;color:#b9c2cc;margin-top:18px}button{background:#252d36;color:#fff;border:1px solid #3b4652;padding:9px 14px;border-radius:7px;cursor:pointer}
+</style>
+</head>
+<body><div class="wrap">
+<h1>ABI Session Tracker 2.0</h1><div class="sub">OBS WebSocket and OCR health</div>
+<div class="grid">
+<div class="card"><div class="label">OBS status</div><div id="obs" class="value">Loading…</div></div>
+<div class="card"><div class="label">Capture input</div><div id="source" class="value small">—</div></div>
+<div class="card"><div class="label">Identity recovery</div><div id="identity" class="value small">—</div></div>
+<div class="card"><div class="label">Last frame</div><div id="frame" class="value small">—</div></div>
+<div class="card"><div class="label">Capture backend</div><div id="backend" class="value small">—</div></div>
+<div class="card"><div class="label">Tracker state</div><div id="tracker" class="value small">—</div></div>
+<div class="card"><div class="label">CPU / RAM</div><div id="perf" class="value small">—</div></div>
+<div class="card"><div class="label">OCR runs / skips</div><div id="ocr" class="value small">—</div></div>
+</div>
+<pre id="error">No errors.</pre>
+</div>
+<script>
+function ago(ts){if(!ts)return 'No frame yet';const s=Math.max(0,Date.now()/1000-ts);return s<2?'just now':`${s.toFixed(0)}s ago`}
+async function refresh(){try{const r=await fetch('/api/diagnostics',{cache:'no-store'});const d=await r.json();const o=d.obs||{};const obs=document.getElementById('obs');obs.textContent=o.state||'unknown';obs.className='value '+(o.connected?'ok':'warn');document.getElementById('source').textContent=o.resolved_name||o.configured_name||'Not selected';document.getElementById('identity').textContent=o.identity_match||'Waiting';document.getElementById('frame').textContent=`${ago(o.last_frame_at)}${o.last_frame_ms!=null?' • '+o.last_frame_ms+' ms':''}`;document.getElementById('backend').textContent=d.capture_backend||'—';document.getElementById('tracker').textContent=d.tracker_state||'—';document.getElementById('perf').textContent=`${d.process_cpu_percent||0}% / ${d.process_memory_mb||0} MB`;document.getElementById('ocr').textContent=`${d.ocr_runs||0} / ${d.unchanged_frame_skips||0}`;const e=o.last_error||d.last_error||'No errors.';const box=document.getElementById('error');box.textContent=e;box.className=e==='No errors.'?'':'bad'}catch(e){document.getElementById('obs').textContent='Tracker offline';document.getElementById('obs').className='value bad';document.getElementById('error').textContent=String(e)}}
+refresh();setInterval(refresh,1000);
+</script></body></html>

@@ -1,3 +1,7 @@
+# ABI Session Tracker 2.0
+
+**Start here:** see `README_2.0.md` for the OBS WebSocket input picker, persistent input recovery, automatic reconnect, diagnostics, and current setup steps.
+
 # ABI Session Tracker — OBS WebSocket Edition
 
 This version captures clean Arena Breakout: Infinite frames directly from OBS through the built-in OBS WebSocket server. **An OBS projector is not required.**

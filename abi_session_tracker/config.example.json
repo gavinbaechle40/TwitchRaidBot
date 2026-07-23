@@ -43,7 +43,12 @@
       "image_width": 1920,
       "image_height": 1080,
       "compression_quality": 80,
-      "timeout_seconds": 3.0
+      "timeout_seconds": 3.0,
+      "source_identity": {},
+      "source_rescan_seconds": 5.0,
+      "identity_match_min_score": 60,
+      "wait_for_obs": true,
+      "wait_retry_seconds": 2.0
     }
   },
   "result_keywords": {

@@ -15,17 +15,10 @@ try:
 except ImportError:
     win32gui = None
 
-try:
-    import obsws_python as obs
-except ImportError:
-    obs = None
-
+from obs_source_manager import MANAGER, source_status
 
 _CONFIG_CACHE: dict | None = None
 _CONFIG_MTIME: float | None = None
-_OBS_CLIENT = None
-_OBS_CLIENT_KEY: tuple | None = None
-_OBS_LOCK = threading.RLock()
 _FRAME_LOCK = threading.RLock()
 _FRAME_CACHE: np.ndarray | None = None
 _FRAME_CACHE_TIME = 0.0
@@ -37,9 +30,8 @@ def load_config(path: str = "config.json") -> dict:
     config_path = Path(path)
     if not config_path.exists():
         raise FileNotFoundError(
-            "config.json is missing. Run setup.bat and calibrate.bat first."
+            "config.json is missing. Run SETUP_AND_RUN.bat first."
         )
-
     modified = config_path.stat().st_mtime
     if _CONFIG_CACHE is None or _CONFIG_MTIME != modified:
         _CONFIG_CACHE = json.loads(config_path.read_text(encoding="utf-8"))
@@ -50,7 +42,6 @@ def load_config(path: str = "config.json") -> dict:
 def _find_window(title_contains: str) -> int | None:
     if win32gui is None:
         return None
-
     matches: list[int] = []
     needle = title_contains.lower()
 
@@ -70,46 +61,13 @@ def _window_client_bounds(hwnd: int) -> dict[str, int]:
     client = win32gui.GetClientRect(hwnd)
     width = client[2] - client[0]
     height = client[3] - client[1]
-
     if width <= 0 or height <= 0:
         raise RuntimeError("OBS Projector window has no visible client area.")
-
-    return {
-        "left": int(left_top[0]),
-        "top": int(left_top[1]),
-        "width": int(width),
-        "height": int(height),
-    }
+    return {"left": int(left_top[0]), "top": int(left_top[1]), "width": int(width), "height": int(height)}
 
 
 def _obs_settings(config: dict) -> dict:
-    source = config.get("capture_source", {})
-    return source.get("obs_websocket", {})
-
-
-def _get_obs_client(config: dict):
-    global _OBS_CLIENT, _OBS_CLIENT_KEY
-    if obs is None:
-        raise RuntimeError("obsws-python is not installed. Run setup.bat again.")
-
-    settings = _obs_settings(config)
-    key = (
-        settings.get("host", "127.0.0.1"),
-        int(settings.get("port", 4455)),
-        settings.get("password", ""),
-        float(settings.get("timeout_seconds", 2.0)),
-    )
-
-    with _OBS_LOCK:
-        if _OBS_CLIENT is None or _OBS_CLIENT_KEY != key:
-            _OBS_CLIENT = obs.ReqClient(
-                host=key[0],
-                port=key[1],
-                password=key[2],
-                timeout=key[3],
-            )
-            _OBS_CLIENT_KEY = key
-        return _OBS_CLIENT
+    return config.get("capture_source", {}).get("obs_websocket", {})
 
 
 def _decode_obs_image(image_data: str) -> np.ndarray:
@@ -123,76 +81,76 @@ def _decode_obs_image(image_data: str) -> np.ndarray:
 
 def _capture_obs_source(config: dict) -> np.ndarray:
     settings = _obs_settings(config)
-    source_name = settings.get("source_name", "ABI OCR Feed")
     width = int(settings.get("image_width", 1920))
     height = int(settings.get("image_height", 1080))
-    quality = int(settings.get("compression_quality", 70))
+    quality = int(settings.get("compression_quality", 80))
+    started = time.perf_counter()
 
-    client = _get_obs_client(config)
-    response = client.get_source_screenshot(
-        source_name,
-        "jpg",
-        width,
-        height,
-        quality,
-    )
-    return _decode_obs_image(response.image_data)
+    try:
+        client = MANAGER.client(settings)
+        source_name = MANAGER.resolve_source(config)
+        response = client.get_source_screenshot(source_name, "jpg", width, height, quality)
+    except Exception as first_error:
+        # The input may have been renamed, recreated, or OBS may have restarted.
+        MANAGER.mark_error(first_error)
+        try:
+            client = MANAGER.client(settings)
+            source_name = MANAGER.resolve_source(config, force_scan=True)
+            response = client.get_source_screenshot(source_name, "jpg", width, height, quality)
+        except Exception as second_error:
+            MANAGER.mark_error(second_error)
+            raise RuntimeError(
+                "Waiting for OBS or the configured capture device. Open OBS and verify "
+                "Tools > WebSocket Server Settings. If the Elgato input was replaced, "
+                "run CONFIGURE_OBS_SOURCE.bat. "
+                f"Details: {second_error}"
+            ) from second_error
+
+    image = _decode_obs_image(response.image_data)
+    MANAGER.mark_frame((time.perf_counter() - started) * 1000, source_name)
+    return image
 
 
 def _screen_capture_bounds(config: dict) -> dict[str, int]:
     source = config.get("capture_source", {})
-    mode = source.get("mode", "obs_projector")
-
+    mode = source.get("mode", "obs_websocket")
     if mode == "obs_projector":
-        title_contains = source.get("window_title_contains", "Projector")
-        hwnd = _find_window(title_contains)
+        hwnd = _find_window(source.get("window_title_contains", "Projector"))
         if hwnd is not None:
             return _window_client_bounds(hwnd)
-
     monitor_number = int(source.get("fallback_monitor", config.get("monitor", 1)))
     with mss.mss() as screen_capture:
         monitors = screen_capture.monitors
         if monitor_number >= len(monitors):
-            raise ValueError(
-                f"Monitor {monitor_number} unavailable. "
-                f"Available monitor indexes: 1-{len(monitors)-1}"
-            )
+            raise ValueError(f"Monitor {monitor_number} unavailable. Available indexes: 1-{len(monitors)-1}")
         monitor = monitors[monitor_number]
-
-    return {
-        "left": int(monitor["left"]),
-        "top": int(monitor["top"]),
-        "width": int(monitor["width"]),
-        "height": int(monitor["height"]),
-    }
+    return {"left": int(monitor["left"]), "top": int(monitor["top"]), "width": int(monitor["width"]), "height": int(monitor["height"])}
 
 
 def get_capture_backend(config: dict | None = None) -> str:
-    return _LAST_BACKEND if _LAST_BACKEND != "unknown" else (config or load_config()).get("capture_source", {}).get("mode", "obs_projector")
+    if _LAST_BACKEND != "unknown":
+        return _LAST_BACKEND
+    return (config or load_config()).get("capture_source", {}).get("mode", "obs_websocket")
+
+
+def get_obs_status() -> dict:
+    return source_status()
 
 
 def get_capture_bounds(config: dict | None = None) -> dict[str, int]:
     config = config or load_config()
     source = config.get("capture_source", {})
-    mode = source.get("mode", "obs_projector")
-
-    if mode == "obs_websocket":
+    if source.get("mode", "obs_websocket") == "obs_websocket":
         settings = _obs_settings(config)
-        return {
-            "left": 0,
-            "top": 0,
-            "width": int(settings.get("image_width", 1920)),
-            "height": int(settings.get("image_height", 1080)),
-        }
-
+        return {"left": 0, "top": 0, "width": int(settings.get("image_width", 1920)), "height": int(settings.get("image_height", 1080))}
     return _screen_capture_bounds(config)
 
 
 def capture_source(config: dict | None = None, use_cache: bool = True) -> np.ndarray:
-    global _FRAME_CACHE, _FRAME_CACHE_TIME, _OBS_CLIENT, _LAST_BACKEND
+    global _FRAME_CACHE, _FRAME_CACHE_TIME, _LAST_BACKEND
     config = config or load_config()
     source = config.get("capture_source", {})
-    mode = source.get("mode", "obs_projector")
+    mode = source.get("mode", "obs_websocket")
     cache_ms = float(source.get("frame_cache_ms", 120.0))
     now = time.monotonic()
 
@@ -200,27 +158,15 @@ def capture_source(config: dict | None = None, use_cache: bool = True) -> np.nda
         if use_cache and _FRAME_CACHE is not None and (now - _FRAME_CACHE_TIME) * 1000 < cache_ms:
             return _FRAME_CACHE.copy()
 
-    frame = None
     if mode == "obs_websocket":
-        try:
-            frame = _capture_obs_source(config)
-            _LAST_BACKEND = "obs_websocket"
-        except Exception as exc:
-            with _OBS_LOCK:
-                _OBS_CLIENT = None
-            if not source.get("fallback_to_projector", False):
-                raise RuntimeError(
-                    "OBS WebSocket capture failed. Open OBS, enable Tools > WebSocket "
-                    "Server Settings, and verify the configured source name. "
-                    f"Original error: {exc}"
-                ) from exc
-
-    if frame is None:
+        frame = _capture_obs_source(config)
+        _LAST_BACKEND = "obs_websocket"
+    else:
         bounds = _screen_capture_bounds(config)
         with mss.mss() as screen_capture:
             shot = screen_capture.grab(bounds)
         frame = cv2.cvtColor(np.array(shot), cv2.COLOR_BGRA2BGR)
-        _LAST_BACKEND = "obs_projector" if mode in {"obs_websocket", "obs_projector"} else "monitor"
+        _LAST_BACKEND = "obs_projector" if mode == "obs_projector" else "monitor"
 
     with _FRAME_LOCK:
         _FRAME_CACHE = frame
@@ -241,11 +187,8 @@ def capture_region(region: dict[str, int]) -> np.ndarray:
     required = {"left", "top", "width", "height"}
     if not region or not required.issubset(region):
         raise ValueError(f"Invalid capture region: {region}")
-
     config = load_config()
-    source = config.get("capture_source", {})
-    mode = source.get("mode", "obs_projector")
-
+    mode = config.get("capture_source", {}).get("mode", "obs_websocket")
     if mode == "obs_websocket":
         frame = capture_source(config)
         left = max(0, int(region["left"]))
@@ -257,14 +200,13 @@ def capture_region(region: dict[str, int]) -> np.ndarray:
             raise ValueError(f"Region is outside OBS screenshot bounds: {region}")
         return crop.copy()
 
-    source_bounds = _screen_capture_bounds(config)
-    absolute_region = {
-        "left": source_bounds["left"] + int(region["left"]),
-        "top": source_bounds["top"] + int(region["top"]),
+    bounds = _screen_capture_bounds(config)
+    absolute = {
+        "left": bounds["left"] + int(region["left"]),
+        "top": bounds["top"] + int(region["top"]),
         "width": int(region["width"]),
         "height": int(region["height"]),
     }
-
     with mss.mss() as screen_capture:
-        shot = screen_capture.grab(absolute_region)
+        shot = screen_capture.grab(absolute)
     return cv2.cvtColor(np.array(shot), cv2.COLOR_BGRA2BGR)

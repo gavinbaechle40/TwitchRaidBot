@@ -15,7 +15,7 @@ import numpy as np
 import psutil
 from flask import Flask, jsonify, request, send_from_directory
 
-from capture import capture_region, capture_source, get_capture_backend, get_capture_bounds, load_config
+from capture import capture_region, capture_source, get_capture_backend, get_capture_bounds, get_obs_status, load_config
 from ocr_reader import (
     configure_tesseract,
     keyword_match,
@@ -62,6 +62,7 @@ PERF = {"capture_checks": 0, "unchanged_skips": 0, "ocr_runs": 0, "template_chec
 DIAGNOSTICS_LOCK = threading.RLock()
 DIAGNOSTICS = {
     "projector_detected": False,
+    "obs": {},
     "capture_bounds": None,
     "koen_screen_detected": False,
     "koen_layout": None,
@@ -123,6 +124,7 @@ def performance_watcher_loop() -> None:
             cpu = PROCESS.cpu_percent(None)
             update_diagnostics(
                 capture_backend=get_capture_backend(CONFIG),
+                obs=get_obs_status(),
                 process_cpu_percent=round(cpu, 1),
                 process_memory_mb=round(memory_mb, 1),
                 template_checks=PERF["template_checks"],
@@ -366,12 +368,14 @@ def projector_watcher_loop() -> None:
                 projector_detected=True,
                 capture_bounds=bounds,
                 capture_backend=get_capture_backend(CONFIG),
+                obs=get_obs_status(),
             )
         except Exception:
             update_diagnostics(
                 projector_detected=False,
                 capture_bounds=None,
                 capture_backend=get_capture_backend(CONFIG),
+                obs=get_obs_status(),
             )
         time.sleep(2.0)
 
@@ -567,6 +571,11 @@ def control():
     return send_from_directory("control", "index.html")
 
 
+@app.get("/diagnostics")
+def diagnostics_page():
+    return send_from_directory("diagnostics", "index.html")
+
+
 @app.get("/api/session")
 def api_session():
     return jsonify(totals())
@@ -654,4 +663,5 @@ if __name__ == "__main__":
     print("Automatic Koen and stash capture is running.")
     print("Overlay: http://127.0.0.1:3030/")
     print("Control: http://127.0.0.1:3030/control")
+    print("Diagnostics: http://127.0.0.1:3030/diagnostics")
     app.run(host="127.0.0.1", port=3030, debug=False, threaded=True)

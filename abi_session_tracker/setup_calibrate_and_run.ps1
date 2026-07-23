@@ -48,7 +48,7 @@ function Install-WithWinget([string]$Id, [string]$DisplayName) {
 }
 
 Write-Host ""
-Write-Host "ABI SESSION TRACKER - ONE-CLICK SETUP" -ForegroundColor Green
+Write-Host "ABI SESSION TRACKER 2.0 - ONE-CLICK SETUP" -ForegroundColor Green
 Write-Host "The first run may take several minutes." -ForegroundColor Gray
 
 $PythonCommand = Get-Python311
@@ -127,6 +127,7 @@ Write-Step "Starting ABI Session Tracker"
 Write-Host "Keep this window open while the tracker is running." -ForegroundColor Yellow
 Write-Host "Control panel: http://127.0.0.1:3030/control" -ForegroundColor Gray
 Write-Host "Overlay:       http://127.0.0.1:3030/" -ForegroundColor Gray
+Write-Host "Diagnostics:   http://127.0.0.1:3030/diagnostics" -ForegroundColor Gray
 & $VenvPython "app.py"
 $exitCode = $LASTEXITCODE
 Write-Host ""
